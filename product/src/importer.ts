@@ -51,14 +51,20 @@ export function toolsFromListing(name: string, listed: { name: string; descripti
   });
 }
 
-/** Start one stdio server, read its tools/list, shut it down. */
-export async function ingestStdio(spec: ServerSpec): Promise<ToolNode[]> {
+/** Connect an MCP client to one stdio server. Caller closes it. */
+export async function connectStdio(spec: ServerSpec, clientName = 'switchboardx-ingest') {
   const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
   const { StdioClientTransport, getDefaultEnvironment } = await import('@modelcontextprotocol/sdk/client/stdio.js');
   const transport = new StdioClientTransport({ command: spec.command, args: spec.args, env: { ...getDefaultEnvironment(), ...spec.env }, stderr: 'pipe' });
-  const client = new Client({ name: 'switchboardx-ingest', version: '0.1.0' });
+  const client = new Client({ name: clientName, version: '0.1.0' });
+  await client.connect(transport);
+  return client;
+}
+
+/** Start one stdio server, read its tools/list, shut it down. */
+export async function ingestStdio(spec: ServerSpec): Promise<ToolNode[]> {
+  const client = await connectStdio(spec);
   try {
-    await client.connect(transport);
     return toolsFromListing(spec.name, (await client.listTools()).tools);
   } finally {
     await client.close().catch(() => {});

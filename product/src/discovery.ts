@@ -12,9 +12,9 @@ export interface ToolHit {
 
 /** Step 1 of progressive discovery: names and one-line descriptions only, no schemas. */
 export function searchTools(catalog: Catalog, query: string, k = 5, server?: string) {
-  const scoped = server ? { ...catalog, tools: catalog.tools.filter((t) => t.server === server) } : catalog;
   const byId = new Map(catalog.tools.map((t) => [dotted(t.id), t]));
-  const hits: ToolHit[] = bm25TopK(scoped, query, k).map((h) => {
+  const ranked = bm25TopK(catalog, query, server ? catalog.tools.length : k);
+  const hits: ToolHit[] = (server ? ranked.filter((h) => h.server_id === server).slice(0, k) : ranked).map((h) => {
     const t = byId.get(h.tool_id)!;
     return { tool_id: h.tool_id, server_id: h.server_id, description: t.description.split('\n')[0].slice(0, 160), score: h.score, schema_tokens: t.schemaTokens };
   });

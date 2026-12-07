@@ -93,9 +93,16 @@ export class SwitchboardEngine {
     return engine;
   }
 
+  private graphCache?: { catalog: Catalog; n: number; graph: ToolGraph };
+
   private makeGraph(exclude: string[]): GraphView {
     if (this.hydra) return new HydraGraph(this.hydra, new Set(exclude));
-    return new ToolGraph(this.catalog, exclude);
+    // the unfiltered graph is immutable per catalog: reuse it instead of re-indexing every plan
+    if (exclude.length) return new ToolGraph(this.catalog, exclude);
+    if (!this.graphCache || this.graphCache.catalog !== this.catalog || this.graphCache.n !== this.catalog.tools.length) {
+      this.graphCache = { catalog: this.catalog, n: this.catalog.tools.length, graph: new ToolGraph(this.catalog) };
+    }
+    return this.graphCache.graph;
   }
 
   /** Re-read run memory + held values from HydraDB (catalog stats read live). */

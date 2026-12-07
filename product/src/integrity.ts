@@ -10,9 +10,15 @@ export interface Finding {
 }
 
 /** Stable hash of what the model actually sees: name, description, input schema. */
+const memo = new WeakMap<ToolNode, { desc: string; schema: unknown; hash: string }>();
+
 export function fingerprint(t: ToolNode): string {
-  const body = JSON.stringify({ n: t.name, d: t.description, s: t.schema?.inputSchema ?? null });
-  return createHash('sha256').update(body).digest('hex');
+  const schema = t.schema?.inputSchema ?? null;
+  const hit = memo.get(t);
+  if (hit && hit.desc === t.description && hit.schema === schema) return hit.hash;
+  const hash = createHash('sha256').update(JSON.stringify({ n: t.name, d: t.description, s: schema })).digest('hex');
+  memo.set(t, { desc: t.description, schema, hash });
+  return hash;
 }
 
 export function pinCatalog(cat: Catalog): Pins {
@@ -28,7 +34,17 @@ const INJECTION: [RegExp, string][] = [
   [/[\u200b-\u200f\u2060\ufeff]/, 'contains zero-width characters'],
 ];
 
+const scans = new WeakMap<ToolNode, { desc: string; out: Finding[] }>();
+
 export function scanDescription(t: ToolNode): Finding[] {
+  const hit = scans.get(t);
+  if (hit && hit.desc === t.description) return hit.out;
+  const out = scanUncached(t);
+  scans.set(t, { desc: t.description, out });
+  return out;
+}
+
+function scanUncached(t: ToolNode): Finding[] {
   const text = `${t.description}\n${JSON.stringify(t.schema?.inputSchema ?? {})}`;
   return INJECTION.filter(([re]) => re.test(text)).map(([, why]) => ({ kind: 'injection' as const, tool_id: t.id, detail: why }));
 }

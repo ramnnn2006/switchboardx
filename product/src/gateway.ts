@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import type { SwitchboardEngine } from './engine.js';
 import type { Catalog, PlanStep, ToolNode } from './types.js';
-import { parseMcpConfig, toolsFromListing, type ServerSpec } from './importer.js';
+import { connectStdio, parseMcpConfig, toolsFromListing, type ServerSpec } from './importer.js';
 import { deniedTools } from './policy.js';
 import { fingerprint } from './integrity.js';
 import { checkGuard } from './guard.js';
@@ -40,8 +40,6 @@ export class Gateway {
   }
 
   async start(specs: ServerSpec[]): Promise<Catalog> {
-    const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
-    const { StdioClientTransport, getDefaultEnvironment } = await import('@modelcontextprotocol/sdk/client/stdio.js');
     const tools: ToolNode[] = [];
     const servers: Catalog['servers'] = [];
     for (const spec of specs) {
@@ -51,9 +49,7 @@ export class Gateway {
         continue;
       }
       try {
-        const transport = new StdioClientTransport({ command: spec.command, args: spec.args, env: { ...getDefaultEnvironment(), ...spec.env }, stderr: 'pipe' });
-        const client = new Client({ name: 'switchboardx-gateway', version: '0.1.0' });
-        await client.connect(transport);
+        const client = await connectStdio(spec, 'switchboardx-gateway');
         const t = toolsFromListing(spec.name, (await client.listTools()).tools);
         this.conns.set(spec.name, { client, spec });
         tools.push(...t);

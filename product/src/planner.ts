@@ -1,4 +1,4 @@
-import type { Held, Plan, PlanRequest, PlanStep, ToolNode, Yield } from './types.js';
+import type { Held, Plan, PlanRequest, PlanStep, ToolNode } from './types.js';
 import type { GraphView } from './graph.js';
 import { Memory } from './memory.js';
 import { dotted, slashed } from './catalog.js';
@@ -64,6 +64,39 @@ function tokensOf(text: string): string[] {
   return text.toLowerCase().replace(/[^a-z0-9#@./:_-]+/g, ' ').split(/\s+/).filter((t) => t && !STOP.has(t));
 }
 
+/** Phrase boosts: when every `task` pattern matches the task text, tools whose name (and server) match get `score`. */
+const BOOSTS: { task: RegExp[]; name: RegExp; server?: RegExp; score: number }[] = [
+  { task: [/pull request|\bpr\b/], name: /pull_request/, score: 6 },
+  { task: [/\bpr\b|pull request/, /create/], name: /create_pull_request/, score: 6 },
+  { task: [/#\w+/], name: /post_message|send/, server: /slack|chat/, score: 4 },
+  { task: [/@/, /send|email (it|this|both|them)/], name: /send_email/, score: 4 },
+  { task: [/\bbugs?\b/], name: /search_issues|list_issues/, score: 3 },
+  { task: [/scrape/], name: /scrape/, score: 5 },
+  { task: [/click/], name: /browser_click/, score: 5 },
+  { task: [/comment/], name: /add_comment|add_issue_comment/, score: 5 },
+  { task: [/free|slot|availability/], name: /list_events|get_events|freebusy|availability/, score: 4 },
+  { task: [/invite|schedule|create.*(event|meeting)/], name: /create.*event/, score: 4 },
+  { task: [/create.*project/], name: /create_project/, score: 6 },
+  { task: [/open prs|pull requests of/], name: /list_pull_requests/, score: 5 },
+  { task: [/(open|create|make)\b.*\b(pr|pull request)\b/], name: /create_pull_request/, score: 8 },
+  { task: [/latest email|read my (gmail|email|mail)/], name: /search_emails|list_messages|read_email/, score: 5 },
+  { task: [/free.*(slot|time)|availability/], name: /freebusy|availability/, score: 5 },
+  { task: [/send the invite|schedule/], name: /create.events|create_event/, score: 5 },
+  { task: [/create.*issue/], name: /create_issue/, score: 6 },
+  { task: [/summarize this page/], name: /confluence_get_page|fetch|scrape/, score: 3 },
+  { task: [/^\s*post|post the/], name: /list_/, score: 1 },
+];
+
+const tokenCache = new WeakMap<ToolNode, { desc: string; nameTokens: string[]; descTokens: string[] }>();
+function toolTokens(tool: ToolNode) {
+  let hit = tokenCache.get(tool);
+  if (!hit || hit.desc !== tool.description) {
+    hit = { desc: tool.description, nameTokens: tool.name.toLowerCase().split(/[_\s-]+/), descTokens: [...new Set(tokensOf(tool.description))] };
+    tokenCache.set(tool, hit);
+  }
+  return hit;
+}
+
 export class Planner {
   /** makeGraph builds a fresh graph view per plan, honoring exclude lists. */
   constructor(private makeGraph: (exclude: string[]) => GraphView, private memory: Memory) {}
@@ -96,11 +129,11 @@ export class Planner {
     const lower = task.toLowerCase();
 
     interface Scored { tool: ToolNode; score: number; pos: number }
+    const active = BOOSTS.filter((r) => r.task.every((t) => t.test(lower)));
     const scored: Scored[] = [];
     for (const tool of await graph.allTools()) {
       if (exclude.has(tool.id) || exclude.has(dotted(tool.id))) continue;
-      const nameTokens = tool.name.toLowerCase().split(/[_\s-]+/);
-      const descTokens = tokensOf(tool.description);
+      const { nameTokens, descTokens } = toolTokens(tool);
       let score = 0;
       let pos = Number.MAX_SAFE_INTEGER;
       for (const nt of nameTokens) {
@@ -111,29 +144,11 @@ export class Planner {
         }
       }
       let descScore = 0;
-      for (const dt of new Set(descTokens)) if (expanded.has(dt)) descScore += 0.15;
+      for (const dt of descTokens) if (expanded.has(dt)) descScore += 0.15;
       score += Math.min(1.2, descScore);
-      // strong phrase boosts
-      if (/pull request|\bpr\b/.test(lower) && /pull_request/.test(tool.name)) score += 6;
-      if (/\bpr\b|pull request/.test(lower) && /create/.test(lower) && /create_pull_request/.test(tool.name)) score += 6;
-      if (/#\w+/.test(lower) && /post_message|send/.test(tool.name) && /slack|chat/.test(tool.server)) score += 4;
-      if (/@/.test(lower) && /send_email/.test(tool.name) && /send|email (it|this|both|them)/.test(lower)) score += 4;
-      if (/\bbugs?\b/.test(lower) && /search_issues|list_issues/.test(tool.name)) score += 3;
-      if (/scrape/.test(lower) && /scrape/.test(tool.name)) score += 5;
-      if (/click/.test(lower) && /browser_click/.test(tool.name)) score += 5;
-      if (/comment/.test(lower) && /add_comment|add_issue_comment/.test(tool.name)) score += 5;
-      if (/free|slot|availability/.test(lower) && /list_events|get_events|freebusy|availability/.test(tool.name)) score += 4;
-      if (/invite|schedule|create.*(event|meeting)/.test(lower) && /create.*event/.test(tool.name)) score += 4;
-      if (/create.*project/.test(lower) && /create_project/.test(tool.name)) score += 6;
-      if (/open prs|pull requests of/.test(lower) && /list_pull_requests/.test(tool.name)) score += 5;
-      if (/(open|create|make)\b.*\b(pr|pull request)\b/.test(lower) && /create_pull_request/.test(tool.name)) score += 8;
+      // strong phrase boosts: only the rules this task triggers are tested per tool
+      for (const r of active) if (r.name.test(tool.name) && (!r.server || r.server.test(tool.server))) score += r.score;
       if (/batch/.test(tool.name)) score -= 3;
-      if (/latest email|read my (gmail|email|mail)/.test(lower) && /search_emails|list_messages|read_email/.test(tool.name)) score += 5;
-      if (/free.*(slot|time)|availability/.test(lower) && /freebusy|availability/.test(tool.name)) score += 5;
-      if (/send the invite|schedule/.test(lower) && /create.events|create_event/.test(tool.name)) score += 5;
-      if (/create.*issue/.test(lower) && /create_issue/.test(tool.name)) score += 6;
-      if (/summarize this page/.test(lower) && /confluence_get_page|fetch|scrape/.test(tool.name)) score += 3;
-      if (/^\s*post|post the/.test(lower) && /list_/.test(tool.name)) score += 1;
       if (score > 0) scored.push({ tool, score, pos });
     }
     scored.sort((a, b) => b.score - a.score);
