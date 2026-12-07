@@ -4,6 +4,7 @@ import { SwitchboardEngine } from './engine.js';
 import { startServer } from './server.js';
 import { startMcp } from './mcp.js';
 import { inferConsumes, inferYields, inferRisk } from './typing.js';
+import { loadPolicy } from './policy.js';
 import { schemaTokens } from './catalog.js';
 import type { Catalog, ToolNode } from './types.js';
 
@@ -93,6 +94,7 @@ async function main() {
   if (cmd === 'serve') {
     const engine = await SwitchboardEngine.create({ catalogPath, embedded });
     engine.setPins(loadPins(pinFile));
+    engine.setPolicy(loadPolicy(flag('policy') ?? process.env.SB_POLICY));
     startServer(engine, Number(flag('port') ?? process.env.SB_PORT ?? process.env.PORT ?? 8787));
     return;
   }
@@ -120,6 +122,7 @@ async function main() {
     // no-arg: stdio MCP server, the `npx -y switchhboard-mcp` integration path
     const engine = apiUrl ? null : await SwitchboardEngine.create({ catalogPath, embedded });
     engine?.setPins(loadPins(pinFile));
+    engine?.setPolicy(loadPolicy(flag('policy') ?? process.env.SB_POLICY));
     await startMcp(engine, apiUrl);
     return;
   }

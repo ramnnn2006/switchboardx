@@ -13,7 +13,7 @@ const planShape = {
 };
 
 async function post(url: string, data: unknown): Promise<unknown> {
-  const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
+  const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...(process.env.SB_API_TOKEN ? { authorization: `Bearer ${process.env.SB_API_TOKEN}` } : {}) }, body: JSON.stringify(data) });
   if (!res.ok) throw new Error(`${url} -> ${res.status}`);
   return res.json();
 }

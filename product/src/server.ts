@@ -1,5 +1,6 @@
 import { createServer, IncomingMessage, ServerResponse } from 'node:http';
 import type { SwitchboardEngine } from './engine.js';
+import { authorized } from './policy.js';
 import type { PlanRequest, RunReport } from './types.js';
 
 async function body(req: IncomingMessage): Promise<unknown> {
@@ -9,7 +10,7 @@ async function body(req: IncomingMessage): Promise<unknown> {
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
 
-export function startServer(engine: SwitchboardEngine, port = Number(process.env.PORT ?? process.env.SB_PORT ?? 8787)) {
+export function startServer(engine: SwitchboardEngine, port = Number(process.env.PORT ?? process.env.SB_PORT ?? 8787), token = process.env.SB_API_TOKEN) {
   const send = (res: ServerResponse, code: number, data: unknown) => {
     res.writeHead(code, { 'content-type': 'application/json', 'access-control-allow-origin': '*' });
     res.end(JSON.stringify(data));
@@ -17,7 +18,8 @@ export function startServer(engine: SwitchboardEngine, port = Number(process.env
   const srv = createServer(async (req, res) => {
     try {
       const url = new URL(req.url ?? '/', 'http://localhost');
-      if (req.method === 'OPTIONS') { res.writeHead(204, { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type', 'access-control-allow-methods': 'POST,GET' }); return res.end(); }
+      if (req.method === 'OPTIONS') { res.writeHead(204, { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type,authorization', 'access-control-allow-methods': 'POST,GET' }); return res.end(); }
+      if (url.pathname !== '/api/health' && !authorized(req.headers.authorization, token)) return send(res, 401, { error: 'missing or invalid bearer token' });
       if (url.pathname === '/api/health') return send(res, 200, { ok: true, ...(await engine.stats()) });
       if (url.pathname === '/api/plan' && req.method === 'POST') return send(res, 200, await engine.plan((await body(req)) as PlanRequest));
       if (url.pathname === '/api/plan_baseline' && req.method === 'POST') {

@@ -10,3 +10,4 @@ export { loadCatalog, mergeCatalogs, countTokens, schemaTokens } from './catalog
 export * from './types.js';
 export { searchTools, getSchemas } from './discovery.js';
 export { fingerprint, pinCatalog, auditCatalog } from './integrity.js';
+export { loadPolicy, deniedTools, authorized } from './policy.js';

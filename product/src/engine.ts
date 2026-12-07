@@ -5,6 +5,7 @@ import { HydraGraph } from './hydra/graph.js';
 import { Planner } from './planner.js';
 import { Memory } from './memory.js';
 import { bm25TopK } from './baseline.js';
+import { deniedTools, type Policy } from './policy.js';
 import { auditCatalog, pinCatalog, type Pins } from './integrity.js';
 import { searchTools, getSchemas } from './discovery.js';
 import { HydraStore, connectBolt, connectHttp } from './hydra/store.js';
@@ -109,8 +110,17 @@ export class SwitchboardEngine {
   }
 
   pinned?: Pins;
+  policy?: Policy;
+
+  setPolicy(policy?: Policy) {
+    this.policy = policy;
+  }
 
   async plan(req: PlanRequest): Promise<Plan> {
+    if (this.policy) {
+      const denied = deniedTools(this.catalog, this.policy, req.account);
+      if (denied.length) req = { ...req, exclude: [...new Set([...(req.exclude ?? []), ...denied])] };
+    }
     if (this.pinned) {
       const q = this.audit(this.pinned).quarantine;
       if (q.length) req = { ...req, exclude: [...new Set([...(req.exclude ?? []), ...q])] };
