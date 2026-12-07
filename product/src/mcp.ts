@@ -45,6 +45,14 @@ export async function startMcp(engine: SwitchboardEngine | null, apiUrl?: string
     content: [{ type: 'text', text: JSON.stringify(apiUrl ? await post(`${apiUrl}/api/get_schema`, a) : engine!.getSchemas(a.tool_ids)) }],
   }));
 
+  server.registerTool('audit_tools', {
+    title: 'Audit tool definitions',
+    description: 'Check the catalog for changed definitions vs the pinned snapshot (rug pulls), injection-style descriptions and cross-server name shadowing. Flagged tools are kept out of plans when a pin file is configured.',
+    inputSchema: {},
+  }, async () => ({
+    content: [{ type: 'text', text: JSON.stringify(apiUrl ? await post(`${apiUrl}/api/audit`, {}) : engine!.audit(engine!.pinned)) }],
+  }));
+
   server.registerTool('report_run', {
     title: 'Report what ran',
     description: 'Log which planned steps worked. Each report strengthens the NEXT edges between the tools you called, biasing future plans toward pairs that worked.',

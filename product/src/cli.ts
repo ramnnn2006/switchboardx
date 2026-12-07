@@ -61,6 +61,10 @@ async function ingest() {
   console.log(`ingested ${tools.length} tools from "${serverCmd}" into ${out} (${cat.tools.length} total)`);
 }
 
+function loadPins(path?: string) {
+  return path && existsSync(path) ? (JSON.parse(readFileSync(path, 'utf8')) as Record<string, string>) : undefined;
+}
+
 async function main() {
   const catalogPath = flag('catalog') ?? process.env.SB_CATALOG;
   const apiUrl = process.env.SB_API_URL;
@@ -68,8 +72,27 @@ async function main() {
 
   if (cmd === 'ingest') return ingest();
 
+  const pinFile = flag('pins') ?? process.env.SB_PINS;
+  if (cmd === 'pin' || cmd === 'audit') {
+    const engine = await SwitchboardEngine.create({ catalogPath, embedded });
+    if (cmd === 'pin') {
+      const out = pinFile ?? 'switchboard.pins.json';
+      writeFileSync(out, JSON.stringify(engine.pins(), null, 1));
+      console.log(`pinned ${engine.catalog.tools.length} tool definitions to ${out}`);
+    } else {
+      const report = engine.audit(loadPins(pinFile));
+      console.log(JSON.stringify(report, null, 1));
+      await engine.close();
+      if (report.status === 'flagged') process.exit(2);
+      return;
+    }
+    await engine.close();
+    return;
+  }
+
   if (cmd === 'serve') {
     const engine = await SwitchboardEngine.create({ catalogPath, embedded });
+    engine.setPins(loadPins(pinFile));
     startServer(engine, Number(flag('port') ?? process.env.SB_PORT ?? process.env.PORT ?? 8787));
     return;
   }
@@ -96,10 +119,11 @@ async function main() {
   if (cmd === undefined || cmd === 'mcp') {
     // no-arg: stdio MCP server, the `npx -y switchhboard-mcp` integration path
     const engine = apiUrl ? null : await SwitchboardEngine.create({ catalogPath, embedded });
+    engine?.setPins(loadPins(pinFile));
     await startMcp(engine, apiUrl);
     return;
   }
-  console.error(`unknown command: ${cmd}\ncommands: (none)|mcp, serve, ingest, plan, galaxy, stats [--embedded]`);
+  console.error(`unknown command: ${cmd}\ncommands: (none)|mcp, serve, ingest, pin, audit, plan, galaxy, stats [--embedded]`);
   process.exit(1);
 }
 

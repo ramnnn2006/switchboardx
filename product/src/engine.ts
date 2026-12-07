@@ -5,6 +5,7 @@ import { HydraGraph } from './hydra/graph.js';
 import { Planner } from './planner.js';
 import { Memory } from './memory.js';
 import { bm25TopK } from './baseline.js';
+import { auditCatalog, pinCatalog, type Pins } from './integrity.js';
 import { searchTools, getSchemas } from './discovery.js';
 import { HydraStore, connectBolt, connectHttp } from './hydra/store.js';
 
@@ -102,7 +103,18 @@ export class SwitchboardEngine {
     this.catalog = await this.hydra.loadCatalog(`hydradb:${this.hydraUrl}`);
   }
 
+  /** Tools whose definition changed or looks injected are kept out of plans. */
+  setPins(pins?: Pins) {
+    this.pinned = pins;
+  }
+
+  pinned?: Pins;
+
   async plan(req: PlanRequest): Promise<Plan> {
+    if (this.pinned) {
+      const q = this.audit(this.pinned).quarantine;
+      if (q.length) req = { ...req, exclude: [...new Set([...(req.exclude ?? []), ...q])] };
+    }
     let planner: Planner;
     if (this.hydra) {
       // fresh run memory + held values, then plan entirely on live graph queries
@@ -130,6 +142,14 @@ export class SwitchboardEngine {
 
   getSchemas(ids: string[]) {
     return getSchemas(this.catalog, ids);
+  }
+
+  pins(): Pins {
+    return pinCatalog(this.catalog);
+  }
+
+  audit(pins?: Pins) {
+    return auditCatalog(this.catalog, pins);
   }
 
   baseline(task: string, k = 5) {

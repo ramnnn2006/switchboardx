@@ -9,3 +9,4 @@ export { startMcp } from './mcp.js';
 export { loadCatalog, mergeCatalogs, countTokens, schemaTokens } from './catalog.js';
 export * from './types.js';
 export { searchTools, getSchemas } from './discovery.js';
+export { fingerprint, pinCatalog, auditCatalog } from './integrity.js';

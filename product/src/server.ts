@@ -30,6 +30,7 @@ export function startServer(engine: SwitchboardEngine, port = Number(process.env
         return send(res, 200, engine.searchTools(b.query, b.k ?? 5, b.server));
       }
       if (url.pathname === '/api/get_schema' && req.method === 'POST') return send(res, 200, engine.getSchemas(((await body(req)) as { tool_ids: string[] }).tool_ids ?? []));
+      if (url.pathname === '/api/audit') return send(res, 200, engine.audit(engine.pinned));
       if (url.pathname === '/api/graph/galaxy') return send(res, 200, engine.galaxy());
       if (url.pathname === '/api/guard/check' && req.method === 'POST') {
         const plan = await engine.plan((await body(req)) as PlanRequest);
