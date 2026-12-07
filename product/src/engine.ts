@@ -5,6 +5,7 @@ import { HydraGraph } from './hydra/graph.js';
 import { Planner } from './planner.js';
 import { Memory } from './memory.js';
 import { bm25TopK } from './baseline.js';
+import { searchTools, getSchemas } from './discovery.js';
 import { HydraStore, connectBolt, connectHttp } from './hydra/store.js';
 
 export interface EngineOptions {
@@ -121,6 +122,14 @@ export class SwitchboardEngine {
       }
     }
     return plan;
+  }
+
+  searchTools(query: string, k = 5, server?: string) {
+    return searchTools(this.catalog, query, k, server);
+  }
+
+  getSchemas(ids: string[]) {
+    return getSchemas(this.catalog, ids);
   }
 
   baseline(task: string, k = 5) {

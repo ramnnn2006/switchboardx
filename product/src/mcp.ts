@@ -29,6 +29,22 @@ export async function startMcp(engine: SwitchboardEngine | null, apiUrl?: string
     inputSchema: planShape,
   }, async (args) => ({ content: [{ type: 'text', text: JSON.stringify(await runPlan(args), null, 1) }] }));
 
+  server.registerTool('search_tools', {
+    title: 'Search the tool catalog',
+    description: 'Progressive discovery step 1: find candidate tools by plain-language query. Returns ids and one-line descriptions, no schemas.',
+    inputSchema: { query: z.string(), k: z.number().int().min(1).max(25).optional(), server: z.string().optional() },
+  }, async (a) => ({
+    content: [{ type: 'text', text: JSON.stringify(apiUrl ? await post(`${apiUrl}/api/search_tools`, a) : engine!.searchTools(a.query, a.k ?? 5, a.server)) }],
+  }));
+
+  server.registerTool('get_schema', {
+    title: 'Load schemas for chosen tools',
+    description: 'Progressive discovery step 2: full input schemas for only the tool ids you picked, with tokens saved vs loading everything.',
+    inputSchema: { tool_ids: z.array(z.string()).min(1).max(20) },
+  }, async (a) => ({
+    content: [{ type: 'text', text: JSON.stringify(apiUrl ? await post(`${apiUrl}/api/get_schema`, a) : engine!.getSchemas(a.tool_ids)) }],
+  }));
+
   server.registerTool('report_run', {
     title: 'Report what ran',
     description: 'Log which planned steps worked. Each report strengthens the NEXT edges between the tools you called, biasing future plans toward pairs that worked.',

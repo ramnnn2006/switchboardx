@@ -25,6 +25,11 @@ export function startServer(engine: SwitchboardEngine, port = Number(process.env
         return send(res, 200, engine.baseline(b.task, b.k ?? 5));
       }
       if (url.pathname === '/api/report_run' && req.method === 'POST') return send(res, 200, await engine.reportRun((await body(req)) as RunReport));
+      if (url.pathname === '/api/search_tools' && req.method === 'POST') {
+        const b = (await body(req)) as { query: string; k?: number; server?: string };
+        return send(res, 200, engine.searchTools(b.query, b.k ?? 5, b.server));
+      }
+      if (url.pathname === '/api/get_schema' && req.method === 'POST') return send(res, 200, engine.getSchemas(((await body(req)) as { tool_ids: string[] }).tool_ids ?? []));
       if (url.pathname === '/api/graph/galaxy') return send(res, 200, engine.galaxy());
       if (url.pathname === '/api/guard/check' && req.method === 'POST') {
         const plan = await engine.plan((await body(req)) as PlanRequest);

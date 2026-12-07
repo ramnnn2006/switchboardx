@@ -8,3 +8,4 @@ export { startServer } from './server.js';
 export { startMcp } from './mcp.js';
 export { loadCatalog, mergeCatalogs, countTokens, schemaTokens } from './catalog.js';
 export * from './types.js';
+export { searchTools, getSchemas } from './discovery.js';
