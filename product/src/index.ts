@@ -12,3 +12,6 @@ export { searchTools, getSchemas } from './discovery.js';
 export { fingerprint, pinCatalog, auditCatalog } from './integrity.js';
 export { loadPolicy, deniedTools, authorized } from './policy.js';
 export { planToScript } from './codemode.js';
+export { parseMcpConfig, importConfig, ingestStdio } from './importer.js';
+export { Metrics } from './metrics.js';
+export { Gateway } from './gateway.js';

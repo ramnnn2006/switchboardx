@@ -1,3 +1,4 @@
+import { Metrics } from './metrics.js';
 import type { Catalog, Plan, PlanRequest, RunReport } from './types.js';
 import { loadCatalog, mergeCatalogs } from './catalog.js';
 import { ToolGraph, type GraphView } from './graph.js';
@@ -111,6 +112,7 @@ export class SwitchboardEngine {
   }
 
   pinned?: Pins;
+  readonly metrics = new Metrics();
   policy?: Policy;
 
   setPolicy(policy?: Policy) {
@@ -134,6 +136,7 @@ export class SwitchboardEngine {
     }
     planner = new Planner((exclude) => this.makeGraph(exclude), this.memory);
     const plan = await planner.plan(req);
+    this.metrics.recordPlan({ ms: plan.explain.ms, steps: plan.steps.length, status: plan.guard.status, tokens_saved: plan.tokens.saved, tokens_plan: plan.tokens.plan });
     if (this.hydra) {
       const heldTypes = plan.held.map((h) => h.type);
       const targets = [...new Set(plan.steps.filter((s) => s.role === 'goal').flatMap((s) => s.yields.map((y) => y.type)))];
@@ -174,6 +177,7 @@ export class SwitchboardEngine {
 
   async reportRun(rep: RunReport) {
     const result = this.memory.reportRun(rep);
+    this.metrics.recordRun(rep.steps);
     if (this.hydra) {
       await this.hydra.appendRun(rep);
       await this.hydra.savePairs(this.memory.allPairs());

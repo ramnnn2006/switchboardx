@@ -2,6 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import type { SwitchboardEngine } from './engine.js';
+import type { Gateway } from './gateway.js';
 import type { PlanRequest, RunReport } from './types.js';
 
 const planShape = {
@@ -18,7 +19,7 @@ async function post(url: string, data: unknown): Promise<unknown> {
   return res.json();
 }
 
-export async function startMcp(engine: SwitchboardEngine | null, apiUrl?: string) {
+export async function startMcp(engine: SwitchboardEngine | null, apiUrl?: string, gateway?: Gateway) {
   const server = new McpServer({ name: 'switchhboard-mcp', version: '0.1.0' });
   const runPlan = async (req: PlanRequest) =>
     apiUrl ? post(`${apiUrl}/api/plan`, req) : engine!.plan(req);  // engine.plan is async in both modes
@@ -61,6 +62,14 @@ export async function startMcp(engine: SwitchboardEngine | null, apiUrl?: string
     content: [{ type: 'text', text: JSON.stringify(apiUrl ? await post(`${apiUrl}/api/audit`, {}) : engine!.audit(engine!.pinned)) }],
   }));
 
+  server.registerTool('plan_metrics', {
+    title: 'Planner metrics',
+    description: 'Counters since this server started: plans, guard verdicts, latency p50/p95, tokens saved, and step success rate from report_run.',
+    inputSchema: {},
+  }, async () => ({
+    content: [{ type: 'text', text: JSON.stringify(apiUrl ? await (await fetch(`${apiUrl}/api/metrics`, { headers: process.env.SB_API_TOKEN ? { authorization: `Bearer ${process.env.SB_API_TOKEN}` } : {} })).json() : engine!.metrics.snapshot()) }],
+  }));
+
   server.registerTool('report_run', {
     title: 'Report what ran',
     description: 'Log which planned steps worked. Each report strengthens the NEXT edges between the tools you called, biasing future plans toward pairs that worked.',
@@ -82,6 +91,20 @@ export async function startMcp(engine: SwitchboardEngine | null, apiUrl?: string
     const stats = apiUrl ? await (await fetch(`${apiUrl}/api/health`)).json() : await engine!.stats();
     return { content: [{ type: 'text', text: JSON.stringify(stats) }] };
   });
+
+  if (gateway) {
+    server.registerTool('call_tool', {
+      title: 'Call a downstream tool through the gateway',
+      description: 'Runs one tool on its real MCP server. Refused before forwarding if policy denies it, its definition changed since pinning, the session would complete a private-data + untrusted-input + send-out chain, or it is destructive without allow_destructive. Use search_tools and get_schema first.',
+      inputSchema: { tool_id: z.string(), arguments: z.record(z.string(), z.unknown()).optional(), allow_destructive: z.boolean().optional() },
+    }, async (a) => ({ content: [{ type: 'text', text: JSON.stringify(await gateway.callTool(a.tool_id, a.arguments ?? {}, { allow_destructive: a.allow_destructive }), null, 1) }] }));
+
+    server.registerTool('run_script', {
+      title: 'Run a code-mode script through the gateway',
+      description: 'Runs a script from plan_script. Each call() inside goes through the same checks as call_tool; intermediate results stay in the script and only the returned value comes back. Max 25 calls, 30s.',
+      inputSchema: { script: z.string(), inputs: z.record(z.string(), z.unknown()).optional(), allow_destructive: z.boolean().optional() },
+    }, async (a) => ({ content: [{ type: 'text', text: JSON.stringify(await gateway.runScript(a.script, a.inputs ?? {}, { allow_destructive: a.allow_destructive }), null, 1) }] }));
+  }
 
   await server.connect(new StdioServerTransport());
 }

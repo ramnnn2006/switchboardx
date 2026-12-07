@@ -4,6 +4,8 @@ import { SwitchboardEngine } from './engine.js';
 import { startServer } from './server.js';
 import { startMcp } from './mcp.js';
 import { inferConsumes, inferYields, inferRisk } from './typing.js';
+import { Gateway } from './gateway.js';
+import { importConfig } from './importer.js';
 import { loadPolicy } from './policy.js';
 import { schemaTokens } from './catalog.js';
 import type { Catalog, ToolNode } from './types.js';
@@ -73,6 +75,37 @@ async function main() {
 
   if (cmd === 'ingest') return ingest();
 
+  if (cmd === 'import') {
+    // switchhboard-mcp import --config ~/.cursor/mcp.json [--only a,b] [--catalog out.json]
+    const cfg = flag('config');
+    if (!cfg) { console.error('usage: switchhboard-mcp import --config <mcp.json> [--only name,name] [--catalog out.json]'); process.exit(1); }
+    const r = await importConfig(cfg, flag('only')?.split(','));
+    const out = flag('catalog') ?? 'imported.catalog.json';
+    writeFileSync(out, JSON.stringify(r.catalog));
+    console.log(`imported ${r.catalog.tools.length} tools from ${r.catalog.servers.length} servers into ${out}`);
+    for (const f of r.failed) console.error(`failed: ${f.name}: ${f.error}`);
+    for (const k of r.skipped) console.error(`skipped: ${k.name}: ${k.reason}`);
+    return;
+  }
+
+  if (cmd === 'gateway') {
+    // switchhboard-mcp gateway --config mcp.json [--only a,b] [--pins f] [--policy f]
+    const cfg = flag('config');
+    if (!cfg) { console.error('usage: switchhboard-mcp gateway --config <mcp.json> [--only name,name] [--pins file] [--policy file]'); process.exit(1); }
+    const engine = await SwitchboardEngine.create({ catalogPath, embedded: true });
+    engine.setPins(loadPins(flag('pins') ?? process.env.SB_PINS));
+    engine.setPolicy(loadPolicy(flag('policy') ?? process.env.SB_POLICY));
+    const gw = new Gateway(engine);
+    const { servers, skipped } = Gateway.specsFromConfig(cfg, flag('only')?.split(','));
+    const cat = await gw.start(servers);
+    for (const k of [...skipped, ...gw.skipped]) console.error(`skipped: ${k.name}: ${k.reason}`);
+    for (const f of gw.failed) console.error(`failed: ${f.name}: ${f.error}`);
+    console.error(`gateway: ${cat.tools.length} tools from ${cat.servers.length} servers`);
+    process.on('SIGINT', () => gw.close().finally(() => process.exit(0)));
+    await startMcp(engine, undefined, gw);
+    return;
+  }
+
   const pinFile = flag('pins') ?? process.env.SB_PINS;
   if (cmd === 'pin' || cmd === 'audit') {
     const engine = await SwitchboardEngine.create({ catalogPath, embedded });
@@ -135,7 +168,7 @@ async function main() {
     await startMcp(engine, apiUrl);
     return;
   }
-  console.error(`unknown command: ${cmd}\ncommands: (none)|mcp, serve, ingest, pin, audit, plan, script, galaxy, stats [--embedded]`);
+  console.error(`unknown command: ${cmd}\ncommands: (none)|mcp, serve, ingest, import, gateway, pin, audit, plan, script, galaxy, stats [--embedded]`);
   process.exit(1);
 }
 
