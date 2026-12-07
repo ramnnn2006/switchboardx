@@ -22,6 +22,7 @@ export function startServer(engine: SwitchboardEngine, port = Number(process.env
       if (url.pathname !== '/api/health' && !authorized(req.headers.authorization, token)) return send(res, 401, { error: 'missing or invalid bearer token' });
       if (url.pathname === '/api/health') return send(res, 200, { ok: true, ...(await engine.stats()) });
       if (url.pathname === '/api/plan' && req.method === 'POST') return send(res, 200, await engine.plan((await body(req)) as PlanRequest));
+      if (url.pathname === '/api/plan_script' && req.method === 'POST') return send(res, 200, await engine.planScript((await body(req)) as PlanRequest));
       if (url.pathname === '/api/plan_baseline' && req.method === 'POST') {
         const b = (await body(req)) as { task: string; k?: number };
         return send(res, 200, engine.baseline(b.task, b.k ?? 5));

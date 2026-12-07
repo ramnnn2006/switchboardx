@@ -5,6 +5,7 @@ import { HydraGraph } from './hydra/graph.js';
 import { Planner } from './planner.js';
 import { Memory } from './memory.js';
 import { bm25TopK } from './baseline.js';
+import { planToScript } from './codemode.js';
 import { deniedTools, type Policy } from './policy.js';
 import { auditCatalog, pinCatalog, type Pins } from './integrity.js';
 import { searchTools, getSchemas } from './discovery.js';
@@ -160,6 +161,11 @@ export class SwitchboardEngine {
 
   audit(pins?: Pins) {
     return auditCatalog(this.catalog, pins);
+  }
+
+  async planScript(req: PlanRequest) {
+    const plan = await this.plan(req);
+    return { plan_id: plan.plan_id, guard: plan.guard.status, ...planToScript(plan) };
   }
 
   baseline(task: string, k = 5) {

@@ -106,6 +106,15 @@ async function main() {
     await engine.close();
     return;
   }
+  if (cmd === 'script') {
+    const task = flag('task') ?? args.slice(1).filter((a) => !a.startsWith('--')).join(' ');
+    if (!task) { console.error('usage: switchhboard-mcp script --task "..."'); process.exit(1); }
+    const engine = await SwitchboardEngine.create({ catalogPath, embedded });
+    const r = await engine.planScript({ task });
+    console.log(r.runnable ? r.script : `blocked: ${r.reason}`);
+    await engine.close();
+    return;
+  }
   if (cmd === 'galaxy') {
     const engine = await SwitchboardEngine.create({ catalogPath, embedded });
     console.log(JSON.stringify(engine.galaxy()));
@@ -126,7 +135,7 @@ async function main() {
     await startMcp(engine, apiUrl);
     return;
   }
-  console.error(`unknown command: ${cmd}\ncommands: (none)|mcp, serve, ingest, pin, audit, plan, galaxy, stats [--embedded]`);
+  console.error(`unknown command: ${cmd}\ncommands: (none)|mcp, serve, ingest, pin, audit, plan, script, galaxy, stats [--embedded]`);
   process.exit(1);
 }
 

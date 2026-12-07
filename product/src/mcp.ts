@@ -29,6 +29,14 @@ export async function startMcp(engine: SwitchboardEngine | null, apiUrl?: string
     inputSchema: planShape,
   }, async (args) => ({ content: [{ type: 'text', text: JSON.stringify(await runPlan(args), null, 1) }] }));
 
+  server.registerTool('plan_script', {
+    title: 'Plan as a code-mode script',
+    description: 'Same planning and guard as plan, returned as one script for a code-execution sandbox: intermediate results stay in variables and only the final value returns to context. Blocked plans return no script.',
+    inputSchema: planShape,
+  }, async (args) => ({
+    content: [{ type: 'text', text: JSON.stringify(apiUrl ? await post(`${apiUrl}/api/plan_script`, args) : await engine!.planScript(args), null, 1) }],
+  }));
+
   server.registerTool('search_tools', {
     title: 'Search the tool catalog',
     description: 'Progressive discovery step 1: find candidate tools by plain-language query. Returns ids and one-line descriptions, no schemas.',
